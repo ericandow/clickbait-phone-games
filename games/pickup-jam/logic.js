@@ -69,41 +69,88 @@
   }
 
   function levelParams(n) {
-    // Gentle ramp: small lots with few colours first, bigger and busier later.
-    if (n === 1) return { w: 4, h: 4, colors: 2, bays: 4, density: 0.6, minCars: 4 };
-    if (n === 2) return { w: 5, h: 5, colors: 3, bays: 4, density: 0.65, minCars: 6 };
-    var size = Math.min(5 + Math.floor((n - 1) / 5), 8);
+    // Starts at 5x5 with 5 colours; lots grow and get busier over the first ~15 levels.
+    var w = n <= 3 ? 5 : n <= 7 ? 6 : n <= 12 ? 7 : 8;
+    var h = Math.min(w + (n >= 4 ? 1 : 0), 9);
     return {
-      w: size,
-      h: Math.min(size + (n >= 6 ? 1 : 0), 9),
-      colors: Math.min(3 + Math.floor((n - 1) / 5), 7),
+      w: w,
+      h: h,
+      colors: n <= 5 ? 5 : n <= 11 ? 6 : 7,
       bays: n >= 15 ? 5 : 4,
-      density: Math.min(0.7 + n * 0.01, 0.86),
-      minCars: Math.floor(size * Math.min(size + (n >= 6 ? 1 : 0), 9) * 0.25)
+      open: n <= 3 ? 2 : null,                 // how many cars the passenger line mixes at once (default bays - 1)
+      fill: Math.min(0.78 + n * 0.01, 0.92),   // chance to start a car at each free spot in a row
+      perp: n <= 2 ? 0.12 : 0.18,              // chance that a spot gets a cross-wise blocker instead
+      bands: n >= 8 ? 2 : 1,                   // later lots split into two zones with different row directions
+      minCars: Math.floor(w * h * 0.27)
     };
+  }
+
+  // Place a car given its cells along a row: (u, v) is the first cell, `along` the row axis,
+  // len cells, facing +1 or -1 along that axis.
+  function makeCar(horizRow, u, v, len, sign, alongRow) {
+    var dir, x, y;
+    if (alongRow) {
+      var rear = sign > 0 ? u : u + len - 1;
+      if (horizRow) { x = rear; y = v; dir = sign > 0 ? 'right' : 'left'; }
+      else { x = v; y = rear; dir = sign > 0 ? 'down' : 'up'; }
+    } else {
+      var rearV = sign > 0 ? v : v + len - 1;
+      if (horizRow) { x = u; y = rearV; dir = sign > 0 ? 'down' : 'up'; }
+      else { x = rearV; y = u; dir = sign > 0 ? 'right' : 'left'; }
+    }
+    return { x: x, y: y, len: len, dir: dir };
+  }
+
+  // Fill a rectangular zone with rows of mostly same-direction cars plus some cross-wise blockers.
+  function fillZone(rng, p, occ, cars, zone, horizRow) {
+    var uMin = horizRow ? zone.x0 : zone.y0, uMax = horizRow ? zone.x1 : zone.y1;
+    var vMin = horizRow ? zone.y0 : zone.x0, vMax = horizRow ? zone.y1 : zone.x1;
+    var vLimit = horizRow ? p.h : p.w;
+    var zoneSign = rng() < 0.5 ? 1 : -1;
+    function free(car) {
+      return carCells(car).every(function (c) {
+        return c.x >= 0 && c.y >= 0 && c.x < p.w && c.y < p.h && occ[c.y * p.w + c.x] === -1;
+      });
+    }
+    function put(car) {
+      car.id = cars.length;
+      carCells(car).forEach(function (c) { occ[c.y * p.w + c.x] = car.id; });
+      cars.push(car);
+    }
+    for (var v = vMin; v < vMax; v++) {
+      // Most rows in a zone face the same way, so cars queue up nose to tail.
+      var rowSign = rng() < 0.8 ? zoneSign : -zoneSign;
+      var u = uMin;
+      while (u < uMax) {
+        if (rng() > p.fill) { u++; continue; }
+        if (rng() < p.perp && v + 1 < vLimit) {
+          var blocker = makeCar(horizRow, u, v, 2, rng() < 0.5 ? 1 : -1, false);
+          if (free(blocker)) { put(blocker); u++; continue; }
+        }
+        var len = rng() < 0.25 ? 3 : 2;
+        if (u + len > uMax) len = uMax - u;
+        if (len < 2) { u++; continue; }
+        var sign = rng() < 0.9 ? rowSign : -rowSign;
+        var car = makeCar(horizRow, u, v, len, sign, true);
+        if (free(car)) { put(car); u += len; } else u++;
+      }
+    }
   }
 
   function tryLayout(rng, p) {
     var cars = [];
     var occ = new Array(p.w * p.h).fill(-1);
-    var target = Math.floor(p.w * p.h * p.density);
-    var filled = 0;
-    var dirs = ['up', 'down', 'left', 'right'];
-    var spots = [];
-    for (var pass = 0; pass < 3; pass++) for (var si = 0; si < p.w * p.h; si++) spots.push(si);
-    shuffle(rng, spots);
-    for (var attempt = 0; attempt < spots.length && filled < target; attempt++) {
-      var len = rng() < 0.25 ? 3 : 2;
-      var dir = dirs[randInt(rng, 4)];
-      var car = { id: cars.length, x: spots[attempt] % p.w, y: Math.floor(spots[attempt] / p.w), len: len, dir: dir };
-      var cells = carCells(car);
-      var ok = cells.every(function (c) {
-        return c.x >= 0 && c.y >= 0 && c.x < p.w && c.y < p.h && occ[c.y * p.w + c.x] === -1;
-      });
-      if (!ok) continue;
-      cells.forEach(function (c) { occ[c.y * p.w + c.x] = car.id; });
-      cars.push(car);
-      filled += len;
+    var horiz = rng() < 0.5;
+    if (p.bands === 1) {
+      fillZone(rng, p, occ, cars, { x0: 0, y0: 0, x1: p.w, y1: p.h }, horiz);
+    } else if (rng() < 0.5) {
+      var cut = Math.floor(p.h / 2) + (rng() < 0.5 ? 0 : 1);
+      fillZone(rng, p, occ, cars, { x0: 0, y0: 0, x1: p.w, y1: cut }, horiz);
+      fillZone(rng, p, occ, cars, { x0: 0, y0: cut, x1: p.w, y1: p.h }, rng() < 0.6 ? !horiz : horiz);
+    } else {
+      var cutX = Math.floor(p.w / 2);
+      fillZone(rng, p, occ, cars, { x0: 0, y0: 0, x1: cutX, y1: p.h }, horiz);
+      fillZone(rng, p, occ, cars, { x0: cutX, y0: 0, x1: p.w, y1: p.h }, rng() < 0.6 ? !horiz : horiz);
     }
     // Drop cars that can never get out (e.g. two cars nose to nose), then re-number.
     var level = { w: p.w, h: p.h };
@@ -145,11 +192,11 @@
   // Build the passenger queue by playing the intended order with (bays - 1) cars open at once.
   // Each passenger goes to the earliest-arrived open car of their colour, the same rule the game uses,
   // so following `solution` with one spare bay always works.
-  function buildQueue(rng, cars, order, bays) {
+  function buildQueue(rng, cars, order, bays, openLimit) {
     var open = [];
     var next = 0;
     var queue = [];
-    var maxOpen = Math.max(1, bays - 1);
+    var maxOpen = openLimit || Math.max(1, bays - 1);
     function fill() {
       while (open.length < maxOpen && next < order.length) {
         var c = cars[order[next++]];
@@ -191,7 +238,7 @@
       var level = { n: n, w: p.w, h: p.h, bays: p.bays, cars: cars };
       var order = randomExitOrder(rng, level, cars);
       if (!order) continue;
-      level.queue = buildQueue(rng, cars, order, p.bays);
+      level.queue = buildQueue(rng, cars, order, p.bays, p.open);
       level.solution = order;
       return level;
     }

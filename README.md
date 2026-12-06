@@ -15,7 +15,7 @@ Original, ad-free takes on the casual puzzle games you see in mobile ads. Every 
 
 ## Pickup Jam details
 
-- Levels are generated from the level number with a seeded random generator, so level 7 is always the same puzzle. Difficulty ramps up through about level 20 (bigger lots, more colours, more blockers).
+- Levels are generated from the level number with a seeded random generator, so level 7 is always the same puzzle. They start at 5x5 with 5 colours and grow to 8x9 with 7. Cars are laid out in parallel rows that mostly face the same way, with some cross-wise blockers; from level 8 the lot is split into two zones with different row directions.
 - Every level is built backwards from a known solution: a valid exit order for the cars, and a passenger line that works with one bay to spare. `node tests/pickup-jam.test.js 300` checks the first 300 levels.
 - `tests/pickup-jam.browser.js` plays a few levels by tapping in a headless phone-sized browser (needs Playwright).
 - Each colour also has a symbol (circle, square, triangle…) for colour-blind play. 3 undos per level; progress is saved in the browser.

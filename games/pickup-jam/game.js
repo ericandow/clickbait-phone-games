@@ -34,14 +34,13 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     var W = rect.width, H = rect.height;
     var wUnits = Math.max(level.w + 2, level.bays * 1.35 + 0.6);
-    var hUnits = level.h + 6.2;
+    var hUnits = level.h + 5.5;
     var c = Math.min(W / wUnits, (H - 12) / hUnits, 64);
     var totalH = hUnits * c;
     var top = Math.max(6, (H - totalH) / 2);
     var o = { W: W, H: H, c: c };
-    o.qy1 = top + 0.45 * c;
-    o.qy2 = o.qy1 + 0.78 * c;
-    o.laneY = o.qy2 + 0.85 * c;
+    o.qy = top + 0.5 * c;
+    o.laneY = o.qy + 0.9 * c;
     o.bayTop = o.laneY + 0.5 * c;
     o.bayH = 1.6 * c;
     o.bayW = 1.15 * c;
@@ -56,9 +55,10 @@
     o.bayX = [];
     var bw = (level.bays - 1) * o.bayGap;
     for (var i = 0; i < level.bays; i++) o.bayX.push(W / 2 - bw / 2 + i * o.bayGap);
-    o.qx = Math.max(0.6 * c, W / 2 - bw / 2 - 0.2 * c);
-    o.pSpacing = 0.56 * c;
-    o.qCols = Math.max(4, Math.floor((W - o.qx - 1.1 * c) / o.pSpacing));
+    // Boarding zone in the middle of the curb; two lines feed it from the left and right.
+    o.zx = W / 2;
+    o.zoneHalf = 0.42 * c;
+    o.pSpacing = 0.5 * c;
     L = o;
   }
 
@@ -158,18 +158,24 @@
       var car = state.cars[b.carId];
       view.cars[car.id] = { x: L.bayX[i], y: L.bayCY, angle: -Math.PI / 2, scale: bayScale(car), path: null, mode: 'bay', bay: i, shown: car.seats - b.left };
     });
+    // Passengers alternate lines by their original place in the line, so nobody ever changes lines.
+    var offset = level.queue.length - state.queue.length;
     state.queue.forEach(function (col, i) {
-      var t = queueSpot(i);
-      view.queue.push({ id: nextPassengerId++, color: col, x: t.x, y: t.y });
+      view.queue.push({ id: nextPassengerId++, color: col, side: (offset + i) % 2 ? 1 : -1, x: 0, y: L.qy });
     });
+    queueTargets().forEach(function (x, i) { view.queue[i].x = x; });
   }
 
   function bayScale(car) { return Math.min(1, (L.bayH * 0.92) / (car.len * L.c * 0.9)); }
 
-  function queueSpot(i) {
-    var col = Math.floor(i / 2), row = i % 2;
-    var x = L.qx + col * L.pSpacing + (row ? L.pSpacing * 0.5 : 0);
-    return { x: x, y: row ? L.qy2 : L.qy1, hidden: col >= L.qCols };
+  // Target x for every passenger: the front one stands in the zone, the rest line up behind it on their side.
+  function queueTargets() {
+    var rank = { '-1': 0, '1': 0 };
+    return view.queue.map(function (p, i) {
+      if (i === 0) return L.zx;
+      var k = rank[p.side]++;
+      return L.zx + p.side * (L.zoneHalf + (k + 0.5) * L.pSpacing);
+    });
   }
 
   /* ---------------- Input ---------------- */
@@ -298,10 +304,12 @@
       }
     }
     // Queue shuffles forward.
+    // Lines shuffle forward horizontally only.
+    var targets = queueTargets();
+    var stepMax = L.c * 9 * dt;
     view.queue.forEach(function (p, i) {
-      var t = queueSpot(i);
-      p.x += (t.x - p.x) * Math.min(1, dt * 12);
-      p.y += (t.y - p.y) * Math.min(1, dt * 12);
+      var d = targets[i] - p.x;
+      p.x += Math.abs(d) <= stepMax ? d : Math.sign(d) * stepMax;
     });
     // End of level.
     if (!overlayShown && !busy() && !view.leaving.length) {
@@ -322,7 +330,12 @@
     ctx.clearRect(0, 0, L.W, L.H);
 
     // Curb / waiting area.
-    roundRect(L.qx - 0.5 * c, L.qy1 - 0.55 * c, L.W - L.qx + 0.2 * c, (L.qy2 - L.qy1) + 1.1 * c, 0.3 * c, '#e9dfc8');
+    ctx.fillStyle = '#e9dfc8';
+    ctx.fillRect(0, L.qy - 0.5 * c, L.W, c);
+    roundRect(L.zx - L.zoneHalf, L.qy - 0.48 * c, L.zoneHalf * 2, 0.96 * c, 0.18 * c, '#ffd84a');
+    ctx.strokeStyle = '#b48a00'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
+    rr(L.zx - L.zoneHalf, L.qy - 0.48 * c, L.zoneHalf * 2, 0.96 * c, 0.18 * c); ctx.stroke();
+    ctx.setLineDash([]);
     // Departure lane.
     ctx.fillStyle = '#3d4250';
     ctx.fillRect(0, L.laneY - 0.42 * c, L.W, 0.84 * c);
@@ -347,10 +360,6 @@
     var rw = 0.9 * c;
     ctx.fillRect(L.ringLeft - rw / 2, L.ringTop - rw / 2, L.ringRight - L.ringLeft + rw, L.ringBottom - L.ringTop + rw);
     roundRect(L.gx - 0.05 * c, L.gy - 0.05 * c, level.w * c + 0.1 * c, level.h * c + 0.1 * c, 0.15 * c, '#6b7182');
-    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-    ctx.lineWidth = 1;
-    for (var x = 0; x <= level.w; x++) line(L.gx + x * c, L.gy, L.gx + x * c, L.gy + level.h * c);
-    for (var y = 0; y <= level.h; y++) line(L.gx, L.gy + y * c, L.gx + level.w * c, L.gy + y * c);
 
     // Cars in the lot first, then moving ones on top.
     var lotIds = [], topIds = [];
@@ -360,25 +369,11 @@
     view.leaving.forEach(function (v) { drawCar(v.car, v.x, v.y, v.angle, v.scale, v.car.seats, now, false); });
 
     // Passengers.
-    var hiddenCount = 0;
     for (var q = view.queue.length - 1; q >= 0; q--) {
       var p = view.queue[q];
-      if (queueSpot(q).hidden) { hiddenCount++; continue; }
+      if (p.x < -c || p.x > L.W + c) continue;
       drawPerson(p.x, p.y, p.color, q === 0 ? 1.12 : 1);
     }
-    if (hiddenCount) {
-      ctx.fillStyle = '#5b4a2a';
-      ctx.font = 'bold ' + Math.round(0.34 * c) + 'px system-ui, sans-serif';
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('+' + hiddenCount, L.W - 0.15 * c, (L.qy1 + L.qy2) / 2);
-    }
-    // Front-of-line marker.
-    ctx.fillStyle = '#5b4a2a';
-    ctx.beginPath();
-    var mx = L.qx - 0.38 * c, my = (L.qy1 + L.qy2) / 2;
-    ctx.moveTo(mx + 0.12 * c, my - 0.16 * c); ctx.lineTo(mx - 0.08 * c, my); ctx.lineTo(mx + 0.12 * c, my + 0.16 * c);
-    ctx.fill();
 
     flights.forEach(function (f) {
       var cv = view.cars[f.carId];
