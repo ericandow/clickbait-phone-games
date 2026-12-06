@@ -34,13 +34,15 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     var W = rect.width, H = rect.height;
     var wUnits = Math.max(level.w + 2, level.bays * 1.35 + 0.6);
-    var hUnits = level.h + 5.5;
+    var hUnits = level.h + 6.1;
     var c = Math.min(W / wUnits, (H - 12) / hUnits, 64);
     var totalH = hUnits * c;
     var top = Math.max(6, (H - totalH) / 2);
     var o = { W: W, H: H, c: c };
-    o.qy = top + 0.5 * c;
-    o.laneY = o.qy + 0.9 * c;
+    o.qy1 = top + 0.45 * c;
+    o.qy2 = o.qy1 + 0.72 * c;
+    o.qy = (o.qy1 + o.qy2) / 2;
+    o.laneY = o.qy2 + 0.85 * c;
     o.bayTop = o.laneY + 0.5 * c;
     o.bayH = 1.6 * c;
     o.bayW = 1.15 * c;
@@ -55,10 +57,10 @@
     o.bayX = [];
     var bw = (level.bays - 1) * o.bayGap;
     for (var i = 0; i < level.bays; i++) o.bayX.push(W / 2 - bw / 2 + i * o.bayGap);
-    // Boarding zone in the middle of the curb; two lines feed it from the left and right.
-    o.zx = W / 2;
-    o.zoneHalf = 0.42 * c;
-    o.pSpacing = 0.5 * c;
+    // Two staggered lines flow left to right; the boarding zone at the right end holds the front person.
+    o.zoneHalf = 0.4 * c;
+    o.zx = W - o.zoneHalf - 0.15 * c;
+    o.pStep = 0.32 * c; // horizontal gap between consecutive people (alternating rows)
     L = o;
   }
 
@@ -161,20 +163,18 @@
     // Passengers alternate lines by their original place in the line, so nobody ever changes lines.
     var offset = level.queue.length - state.queue.length;
     state.queue.forEach(function (col, i) {
-      view.queue.push({ id: nextPassengerId++, color: col, side: (offset + i) % 2 ? 1 : -1, x: 0, y: L.qy });
+      view.queue.push({ id: nextPassengerId++, color: col, x: 0, y: (offset + i) % 2 ? L.qy2 : L.qy1 });
     });
     queueTargets().forEach(function (x, i) { view.queue[i].x = x; });
   }
 
   function bayScale(car) { return Math.min(1, (L.bayH * 0.92) / (car.len * L.c * 0.9)); }
 
-  // Target x for every passenger: the front one stands in the zone, the rest line up behind it on their side.
+  // Target x for every passenger: the front one stands in the zone at the right, the rest line up to its left.
+  // Each person keeps their row, so the line only ever moves rightward.
   function queueTargets() {
-    var rank = { '-1': 0, '1': 0 };
     return view.queue.map(function (p, i) {
-      if (i === 0) return L.zx;
-      var k = rank[p.side]++;
-      return L.zx + p.side * (L.zoneHalf + (k + 0.5) * L.pSpacing);
+      return i === 0 ? L.zx : L.zx - L.zoneHalf - 0.1 * L.c - (i - 0.5) * L.pStep;
     });
   }
 
@@ -331,10 +331,11 @@
 
     // Curb / waiting area.
     ctx.fillStyle = '#e9dfc8';
-    ctx.fillRect(0, L.qy - 0.5 * c, L.W, c);
-    roundRect(L.zx - L.zoneHalf, L.qy - 0.48 * c, L.zoneHalf * 2, 0.96 * c, 0.18 * c, '#ffd84a');
+    ctx.fillRect(0, L.qy1 - 0.5 * c, L.W, L.qy2 - L.qy1 + c);
+    var zh = L.qy2 - L.qy1 + 0.9 * c;
+    roundRect(L.zx - L.zoneHalf, L.qy - zh / 2, L.zoneHalf * 2, zh, 0.18 * c, '#ffd84a');
     ctx.strokeStyle = '#b48a00'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
-    rr(L.zx - L.zoneHalf, L.qy - 0.48 * c, L.zoneHalf * 2, 0.96 * c, 0.18 * c); ctx.stroke();
+    rr(L.zx - L.zoneHalf, L.qy - zh / 2, L.zoneHalf * 2, zh, 0.18 * c); ctx.stroke();
     ctx.setLineDash([]);
     // Departure lane.
     ctx.fillStyle = '#3d4250';
