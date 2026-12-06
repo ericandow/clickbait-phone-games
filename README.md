@@ -1,0 +1,27 @@
+# Clickbait Phone Games
+
+Original, ad-free takes on the casual puzzle games you see in mobile ads. Every game is a plain static HTML + JavaScript page: no build step, no network calls, no CDN assets. Open it once on your phone and it keeps working offline (a small service worker caches the files when the site is served over https, for example from GitHub Pages).
+
+## Games
+
+| Game | Folder | What it is |
+| --- | --- | --- |
+| Pickup Jam | `games/pickup-jam/` | Tap cars to drive them out of a jammed parking lot to a few loading bays, where colour-matched passengers board. Full cars leave; fill every bay with the wrong colours and the curb jams. |
+
+## Playing
+
+- On a computer: open `index.html` in a browser (double-clicking works), or serve the folder with any static server.
+- On a phone: host the repo with GitHub Pages (Settings → Pages → deploy from `main`), open the page once, then use "Add to Home Screen". After that it runs with no connection.
+
+## Pickup Jam details
+
+- Levels are generated from the level number with a seeded random generator, so level 7 is always the same puzzle. Difficulty ramps up through about level 20 (bigger lots, more colours, more blockers).
+- Every level is built backwards from a known solution: a valid exit order for the cars, and a passenger line that works with one bay to spare. `node tests/pickup-jam.test.js 300` checks the first 300 levels.
+- `tests/pickup-jam.browser.js` plays a few levels by tapping in a headless phone-sized browser (needs Playwright).
+- Each colour also has a symbol (circle, square, triangle…) for colour-blind play. 3 undos per level; progress is saved in the browser.
+
+## Adding a game
+
+1. Create `games/<name>/index.html` (plus any JS files). Keep everything local to the folder.
+2. Add a card for it in the root `index.html`.
+3. List its files in `sw.js` and bump `CACHE` so it is available offline.

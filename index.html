@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2e3240">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Clickbait Phone Games</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<style>
+  body { margin: 0; min-height: 100vh; background: #2e3240; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; padding: 24px 16px; box-sizing: border-box; }
+  h1 { margin: 0 0 4px; color: #ffd84a; }
+  p.sub { margin: 0 0 20px; opacity: .75; }
+  .games { display: grid; gap: 12px; max-width: 520px; }
+  a.game { display: block; background: #fffaf0; color: #2e3240; text-decoration: none; border-radius: 16px; padding: 16px; }
+  a.game:active { transform: scale(.98); }
+  a.game b { font-size: 20px; display: block; margin-bottom: 4px; }
+  .note { margin-top: 24px; font-size: 13px; opacity: .6; max-width: 520px; }
+</style>
+</head>
+<body>
+  <h1>Clickbait Phone Games</h1>
+  <p class="sub">The games from the ads, minus the ads. Everything runs offline once loaded.</p>
+  <div class="games">
+    <!-- Add one link per game folder in games/ -->
+    <a class="game" href="games/pickup-jam/index.html">
+      <b>🚗 Pickup Jam</b>
+      Unjam the parking lot and get every waiting passenger into a car of their colour.
+    </a>
+  </div>
+  <p class="note">Tip: open this page once while online, then use “Add to Home Screen”. After that it works with no connection.</p>
+<script>
+  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
+</script>
+</body>
+</html>
