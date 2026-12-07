@@ -1,6 +1,6 @@
 // Caches every game file so the whole collection works offline after one visit.
 // When you add a game, list its files here and bump CACHE.
-const CACHE = 'phone-games-v2';
+const CACHE = 'phone-games-v3';
 const FILES = [
   './',
   './index.html',
@@ -11,7 +11,10 @@ const FILES = [
   './games/pickup-jam/game.js',
   './games/sand-jars/index.html',
   './games/sand-jars/logic.js',
-  './games/sand-jars/game.js'
+  './games/sand-jars/game.js',
+  './games/harvest-hustle/index.html',
+  './games/harvest-hustle/logic.js',
+  './games/harvest-hustle/game.js'
 ];
 
 self.addEventListener('install', (e) => {

@@ -8,6 +8,7 @@ Original, ad-free takes on the casual puzzle games you see in mobile ads. Every 
 | --- | --- | --- |
 | Pickup Jam | `games/pickup-jam/` | Tap cars to drive them out of a jammed parking lot to a few loading bays, where colour-matched passengers board. Full cars leave; fill every bay with the wrong colours and the curb jams. |
 | Sand Jars | `games/sand-jars/` | Pour layers of coloured sand between jars. A jar seals itself when its 4 layers match; seal them all to win. |
+| Harvest Hustle (prototype) | `games/harvest-hustle/` | Walk through crops to harvest them, sell them at your farm stand, spend the cash on upgrades and farmhands until the farm runs itself. |
 
 ## Playing
 
@@ -28,6 +29,16 @@ Original, ad-free takes on the casual puzzle games you see in mobile ads. Every 
 - Every level is run through a built-in solver before it is shown, so it is always solvable; the solver's move count is the level's par (3 stars at or under par). The same solver powers the Hint button.
 - `node tests/sand-jars.test.js 200` checks the first 200 levels; `tests/sand-jars.browser.js` plays levels 1 and 13 by tapping in a headless phone-sized browser.
 - Each colour has a symbol for colour-blind play. Undo is unlimited but counts as a move.
+
+## Harvest Hustle details
+
+- Drag anywhere on the screen for a floating joystick (arrow keys or WASD on a computer). Walking through ripe crops harvests them into your basket.
+- Drop crops in the zone in front of the farm stand (one every 0.12 s). The stand sells one crop at a time onto the cash pile next to it; walk over the pile to pick the money up.
+- Upgrade pads cost money: stand still on one for 0.6 s and the money then flows in over about 2 seconds. Stepping off stops it and keeps what you paid, so walking across a pad never buys anything by accident.
+- Overgrown plots open after standing inside them (12 to 60 seconds). From the third plot on, the plot before it needs a farmhand first.
+- Farmhands harvest their own plot into the barn; a hauler carries barn crops to the stand. You can also pick up barn crops yourself at the barn door.
+- The farm keeps running for up to 30 minutes while the page is closed. Progress is saved in the browser.
+- The goal is the $15,000 Blue Ribbon. `node tests/harvest-hustle.test.js` runs an autoplay bot through the whole game as a balance check (it wins in about 55 minutes of game time); `tests/harvest-hustle.browser.js` drives the joystick in a headless phone-sized browser.
 
 ## Adding a game
 

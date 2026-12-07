@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#3d6b2a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Harvest Hustle</title>
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="icon" href="../../icon.svg">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #3d6b2a; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #app { position: relative; height: 100%; }
+  #board { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  header { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 6px; padding: calc(env(safe-area-inset-top) + 6px) 8px 4px; pointer-events: none; z-index: 2; }
+  header > * { pointer-events: auto; }
+  .back { color: #fff; text-decoration: none; font-size: 26px; font-weight: 800; padding: 0 6px; text-shadow: 0 1px 3px rgba(0,0,0,.5); }
+  .pill { background: rgba(30,40,25,.7); border-radius: 999px; padding: 6px 12px; font-weight: 800; font-size: 17px; }
+  #money { color: #c8ffb0; min-width: 70px; text-align: center; }
+  .spacer { flex: 1; }
+  button { font: inherit; font-size: 15px; font-weight: 700; color: #fff; background: rgba(30,40,25,.7); border: 0; border-radius: 999px; padding: 6px 12px; min-height: 36px; min-width: 36px; }
+  button:active { transform: scale(.96); }
+  #goal { position: absolute; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 52px); background: rgba(255,248,220,.94); color: #3a3020; font-weight: 700; font-size: 14px; padding: 7px 14px; border-radius: 12px; max-width: 92%; text-align: center; box-shadow: 0 2px 8px rgba(0,0,0,.25); pointer-events: none; z-index: 2; }
+  #toast { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 18px); background: rgba(30,40,25,.88); color: #fff; font-size: 14px; padding: 9px 14px; border-radius: 12px; max-width: 92%; text-align: center; pointer-events: none; z-index: 2; }
+  #toast[hidden] { display: none; }
+  #overlay { position: fixed; inset: 0; background: rgba(20,26,16,.7); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 5; }
+  #overlay[hidden] { display: none; }
+  .card { background: #fffaf0; color: #2b2f3d; border-radius: 18px; padding: 20px; max-width: 360px; width: 100%; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
+  .card h2 { margin: 0 0 8px; color: #3d6b2a; }
+  .card p { margin: 8px 0; line-height: 1.4; }
+  .card p.big { font-size: 56px; text-align: center; margin: 0; }
+  #ov-buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  #ov-buttons button { background: #d9dbe4; color: #2b2f3d; border-radius: 10px; padding: 8px 14px; }
+  #ov-buttons button.primary { background: #5aa23a; color: #fff; }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="board"></canvas>
+  <header>
+    <a class="back" href="../../index.html" aria-label="All games">‹</a>
+    <span class="pill" id="money">$0</span>
+    <span class="pill" id="basket">🧺 0/8</span>
+    <span class="spacer"></span>
+    <button id="help" aria-label="How to play">?</button>
+    <button id="menu" aria-label="Farm menu">☰</button>
+  </header>
+  <div id="goal"></div>
+  <div id="toast" hidden></div>
+</div>
+<div id="overlay" hidden>
+  <div class="card">
+    <h2 id="ov-title"></h2>
+    <div id="ov-body"></div>
+    <div id="ov-buttons"></div>
+  </div>
+</div>
+<script src="logic.js"></script>
+<script src="game.js"></script>
+<script>
+  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+    navigator.serviceWorker.register('../../sw.js').catch(function () {});
+  }
+</script>
+</body>
+</html>
