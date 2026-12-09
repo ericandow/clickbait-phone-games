@@ -1,6 +1,6 @@
 // Caches every game file so the whole collection works offline after one visit.
 // When you add a game, list its files here and bump CACHE.
-const CACHE = 'phone-games-v3';
+const CACHE = 'phone-games-v5';
 const FILES = [
   './',
   './index.html',
