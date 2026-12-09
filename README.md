@@ -8,6 +8,7 @@ Original, ad-free takes on the casual puzzle games you see in mobile ads. Every 
 | --- | --- | --- |
 | Pickup Jam | `games/pickup-jam/` | Tap cars to drive them out of a jammed parking lot to a few loading bays, where colour-matched passengers board. Full cars leave; fill every bay with the wrong colours and the curb jams. |
 | Sand Jars | `games/sand-jars/` | Pour layers of coloured sand between jars. A jar seals itself when its 4 layers match; seal them all to win. |
+| Bubble Reef | `games/bubble-reef/` | Tap fish out of floating bubbles. Each fish swims to a bowl that wants its kind (3 per bowl) or waits in a 5-slot tray; fill the tray and you lose. |
 | Harvest Hustle (prototype) | `games/harvest-hustle/` | Walk through crops to harvest them, sell them at your farm stand, spend the cash on upgrades and farmhands until the farm runs itself. |
 
 ## Playing
@@ -29,6 +30,14 @@ Original, ad-free takes on the casual puzzle games you see in mobile ads. Every 
 - Every level is run through a built-in solver before it is shown, so it is always solvable; the solver's move count is the level's par (3 stars at or under par). The same solver powers the Hint button.
 - `node tests/sand-jars.test.js 200` checks the first 200 levels; `tests/sand-jars.browser.js` plays levels 1 and 13 by tapping in a headless phone-sized browser.
 - Each colour has a symbol for colour-blind play. Undo is unlimited but counts as a move.
+
+## Bubble Reef details
+
+- Bubbles hold stacks of fish layers; only the top layer can be tapped (tap anywhere in a bubble to take the nearest fish). A `+N` badge counts the hidden layers behind it.
+- 2 to 4 bowls are open at once, each wanting 3 fish of one kind. A full bowl leaves and the next one in line arrives (the next four are shown), pulling matching fish out of the tray.
+- Levels are generated from the level number: 18 fish and 3 kinds at level 1, growing to 108 fish and all 10 kinds by level 27. Every level is checked by a built-in solver before it is shown, and the same solver drives Hint.
+- All drawing is DOM + SVG, animated with CSS transitions and the Web Animations API, so nothing runs while the board is idle.
+- `node tests/bubble-reef.test.js 300` checks the first 300 levels plus the rules; `tests/bubble-reef.browser.js` plays levels 1 and 12 by tapping in a headless phone-sized browser and checks undo, hint and losing.
 
 ## Harvest Hustle details
 
