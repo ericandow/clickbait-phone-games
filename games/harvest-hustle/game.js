@@ -99,7 +99,7 @@
   /* ---------------- Layout ---------------- */
 
   function layout() {
-    var dpr = window.devicePixelRatio || 1;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);   // 3x screens cost 2.25x the pixels for no visible gain
     var r = canvas.getBoundingClientRect();
     cssW = r.width; cssH = r.height;
     canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
@@ -413,7 +413,7 @@
 
   function drawGoal(t) {
     var g = HH.goal(s);
-    $('goal').textContent = g ? g.text : 'Your farm runs itself now. Enjoy the money!';
+    setText('goal', g ? g.text : 'Your farm runs itself now. Enjoy the money!');
     if (!g) return;
     var x = sx(g.x), y = sy(g.y), m = 34;
     if (x > m && x < cssW - m && y > m && y < cssH - m) {
@@ -446,15 +446,29 @@
   }
 
   function hud() {
-    $('money').textContent = '$' + fmt(s.money);
+    setText('money', '$' + fmt(s.money));
     var cap = HH.basketCap(s.lv.basket);
-    $('basket').textContent = '🧺 ' + s.p.carry.length + '/' + cap;
+    setText('basket', '🧺 ' + s.p.carry.length + '/' + cap);
+  }
+  // Writing text into the page every frame makes the browser redo style and layout 60+ times a
+  // second even when nothing changed, so only touch the page when the text really changes.
+  var shownText = {};
+  function setText(id, text) {
+    if (shownText[id] === text) return;
+    shownText[id] = text;
+    $(id).textContent = text;
   }
 
   /* ---------------- Main loop ---------------- */
 
+  // 120 Hz phones would otherwise run the whole farm twice as often for no gameplay gain.
+  // The simulation uses fixed steps, so capping the frame rate doesn't change how it plays.
+  var MIN_FRAME_MS = 1000 / 75, pausedDrawn = false;
   function frame(now) {
     requestAnimationFrame(frame);
+    if (last && now - last < MIN_FRAME_MS) return;
+    // Under a menu the game is frozen: draw it once, then stop repainting until it closes.
+    if (paused) { if (pausedDrawn) { last = 0; return; } pausedDrawn = true; } else pausedDrawn = false;
     if (!cssW) layout();
     var dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
     last = now;

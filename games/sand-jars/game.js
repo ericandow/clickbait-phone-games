@@ -31,7 +31,7 @@
   var JAR_H = 2.05, LAYER_H = 0.42, GAP_X = 0.32, GAP_Y = 0.55;
 
   function layout() {
-    var dpr = window.devicePixelRatio || 1;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);   // 3x screens cost 2.25x the pixels for no visible gain
     var rect = canvas.getBoundingClientRect();
     canvas.width = Math.round(rect.width * dpr);
     canvas.height = Math.round(rect.height * dpr);
@@ -56,6 +56,7 @@
       o.pos.push({ x: left + (c + 0.5) * o.cellW, y: o.top + r * o.cellH + o.w * JAR_H });
     }
     L = o;
+    requestDraw();
   }
 
   /* ---------------- Game flow ---------------- */
@@ -94,6 +95,7 @@
     var rect = canvas.getBoundingClientRect();
     var pt = ev.changedTouches ? ev.changedTouches[0] : ev;
     tapJar(jarAt(pt.clientX - rect.left, pt.clientY - rect.top));
+    requestDraw();
   }
 
   function tapJar(i) {
@@ -142,13 +144,14 @@
     selected = -1;
     hint = null;
     updateHud();
+    requestDraw();
   }
 
   function showHint() {
     if (overlayShown || won) return;
     if (anim) finishAnim();
     var sol = SJ.solve(jars, 3000);
-    if (sol && sol.length) { hint = { a: sol[0][0], b: sol[0][1], t0: performance.now() }; selected = -1; }
+    if (sol && sol.length) { hint = { a: sol[0][0], b: sol[0][1], t0: performance.now() }; selected = -1; requestDraw(); }
     else showOverlay('No hint found', '<p>The hint helper couldn\'t find a way out from here. Try a few undos, or restart.</p>',
       [{ label: 'OK', primary: true, action: hideOverlay }]);
   }
@@ -305,12 +308,15 @@
     if (h < 2) return;
     var n = Math.round(w * h / 28);
     var s = (seed * 9301 + 49297) % 233280;
+    // One path per shade, filled once: hundreds of fillRect calls per frame added up fast.
+    var dark = new Path2D(), light = new Path2D();
     for (var i = 0; i < n; i++) {
       s = (s * 9301 + 49297) % 233280; var gx = s / 233280;
       s = (s * 9301 + 49297) % 233280; var gy = s / 233280;
-      ctx.fillStyle = i % 2 ? 'rgba(0,0,0,0.16)' : 'rgba(255,255,255,0.22)';
-      ctx.fillRect(x + gx * w, y + gy * h, 1.6, 1.6);
+      (i % 2 ? dark : light).rect(x + gx * w, y + gy * h, 1.6, 1.6);
     }
+    ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.fill(dark);
+    ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fill(light);
   }
 
   function sparkle(x, y, w, t) {
@@ -415,7 +421,7 @@
     });
     $('overlay').hidden = false;
   }
-  function hideOverlay() { overlayShown = false; $('overlay').hidden = true; }
+  function hideOverlay() { overlayShown = false; $('overlay').hidden = true; requestDraw(); }
 
   $('undo').addEventListener('click', undo);
   $('hint').addEventListener('click', showHint);
@@ -427,9 +433,30 @@
   canvas.addEventListener('mousedown', function (e) { if (!e.sourceCapabilities || !e.sourceCapabilities.firesTouchEvents) onTap(e); });
   window.addEventListener('resize', function () { if (jars) layout(); });
 
-  function frame(now) {
-    draw(now);
+  // Draw only when something changed or is moving. An always-on 60-120 fps loop kept the
+  // GPU busy even while the player was just thinking, which is what warmed phones up.
+  var frameQueued = false, lastHintFrame = 0;
+  function requestDraw() {
+    if (frameQueued) return;
+    frameQueued = true;
     requestAnimationFrame(frame);
+  }
+  function busyUntil(now) {
+    var live = false;
+    for (var k in shake) { if (now - shake[k] < 300) live = true; else delete shake[k]; }
+    for (var j in sealFx) if (now - sealFx[j] < 900) live = true;
+    return live || !!anim;
+  }
+  function frame(now) {
+    frameQueued = false;
+    if (overlayShown) return;                              // board is covered: nothing to show
+    // The hint pulse is the only idle animation; 20 fps is plenty for a slow glow.
+    var hintOnly = hint && !anim && !busyUntil(now);
+    if (!hintOnly || now - lastHintFrame >= 50) {
+      draw(now);
+      if (hintOnly) lastHintFrame = now;
+    }
+    if (busyUntil(now) || hint) requestDraw();
   }
 
   // Debug/test hook: lets automated tests drive the game.
@@ -447,5 +474,5 @@
 
   startLevel(levelNum);
   if (!save.seenHelp) help();
-  requestAnimationFrame(frame);
+  requestDraw();
 })();

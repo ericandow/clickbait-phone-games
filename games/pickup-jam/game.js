@@ -27,7 +27,7 @@
   /* ---------------- Layout ---------------- */
 
   function layout() {
-    var dpr = window.devicePixelRatio || 1;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);   // 3x screens cost 2.25x the pixels for no visible gain
     var rect = canvas.getBoundingClientRect();
     canvas.width = Math.round(rect.width * dpr);
     canvas.height = Math.round(rect.height * dpr);
@@ -142,6 +142,7 @@
     layout();
     rebuildView();
     updateHud();
+    wake();
   }
 
   function rebuildView() {
@@ -183,6 +184,7 @@
   function onTap(ev) {
     ev.preventDefault();
     if (overlayShown) return;
+    wake();
     var rect = canvas.getBoundingClientRect();
     var pt = ev.changedTouches ? ev.changedTouches[0] : ev;
     var x = pt.clientX - rect.left, y = pt.clientY - rect.top;
@@ -530,7 +532,7 @@
     });
     $('overlay').hidden = false;
   }
-  function hideOverlay() { overlayShown = false; $('overlay').hidden = true; }
+  function hideOverlay() { overlayShown = false; $('overlay').hidden = true; if (view) wake(); }
 
   function win() {
     save.best = Math.max(save.best || 0, levelNum);
@@ -560,6 +562,7 @@
     state = undoStack.pop();
     rebuildView();
     updateHud();
+    wake();
   }
 
   $('undo').addEventListener('click', undo);
@@ -569,7 +572,7 @@
   $('help').addEventListener('click', help);
   canvas.addEventListener('touchstart', onTap, { passive: false });
   canvas.addEventListener('mousedown', function (e) { if (!e.sourceCapabilities || !e.sourceCapabilities.firesTouchEvents) onTap(e); });
-  window.addEventListener('resize', function () { layout(); rebuildViewKeepingQueue(); });
+  window.addEventListener('resize', function () { layout(); rebuildViewKeepingQueue(); wake(); });
 
   function rebuildViewKeepingQueue() {
     // On rotate/resize: snap everything to the new layout. Cars on the way finish arriving instantly.
@@ -577,12 +580,31 @@
     rebuildView();
   }
 
+  // Run frames only while something moves. An always-on loop kept the GPU busy while the
+  // player was just looking at the lot, which warms phones up.
+  var frameQueued = false;
+  function wake() {
+    if (frameQueued) return;
+    frameQueued = true;
+    lastTick = 0;                                         // no catch-up jump after sleeping
+    requestAnimationFrame(frame);
+  }
+  function moving(now) {
+    if (busy() || view.leaving.length) return true;
+    if (now - view.flashBays < 500 || (view.flashCar && now - view.flashCar.t < 600)) return true;
+    for (var id in view.shake) if (now - view.shake[id] < 350) return true;
+    var targets = queueTargets();
+    for (var i = 0; i < view.queue.length; i++) if (Math.abs(targets[i] - view.queue[i].x) > 0.01) return true;
+    // Someone at the front can board a car already waiting in a bay.
+    return !!state.queue.length && state.bays.some(function (b) { return b && b.arrived && b.left > 0 && b.color === state.queue[0]; });
+  }
   function frame(now) {
+    frameQueued = false;
     var dt = Math.min(0.05, (now - (lastTick || now)) / 1000);
     lastTick = now;
     step(dt, now);
     draw(now);
-    requestAnimationFrame(frame);
+    if (moving(now)) { frameQueued = true; requestAnimationFrame(frame); }   // keep the clock running
   }
 
   // Debug/test hook: lets automated tests drive the game.
@@ -599,5 +621,5 @@
   boardTimer = 0;
   startLevel(levelNum);
   if (!save.seenHelp) help();
-  requestAnimationFrame(frame);
+  wake();
 })();
