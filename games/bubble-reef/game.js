@@ -1,6 +1,6 @@
 /* Bubble Reef: rendering, animation and touch input. Rules live in logic.js (window.BR).
- * Everything is DOM + SVG. Motion uses CSS transitions and the Web Animations API,
- * which run only while something moves, so an idle board costs nothing.
+ * Everything is DOM + SVG. Motion uses CSS transitions, the Web Animations API and a
+ * small bubble simulation that stops itself once the bubbles settle, so an idle board costs nothing.
  */
 (function () {
   'use strict';
@@ -196,19 +196,83 @@
 
   function buildSea() {
     var sea = $('sea'), rect = sea.getBoundingClientRect();
-    geo = packBubbles(rect.width, Math.max(rect.height, 100));
+    seaW = rect.width; seaH = Math.max(rect.height, 100);
+    geo = packBubbles(seaW, seaH);
+    geo.forEach(function (g) { g.vx = 0; g.vy = 0; });
     sea.innerHTML = '';
     bubbleEls = geo.map(function (g, b) {
       var el = document.createElement('div');
       el.className = 'bubble';
-      el.style.left = (g.x - g.r) + 'px';
-      el.style.top = (g.y - g.r) + 'px';
       el.style.width = el.style.height = (2 * g.r) + 'px';
       el.addEventListener('pointerdown', function (e) { onBubble(b, e); });
       sea.appendChild(el);
       return el;
     });
-    for (var b = 0; b < bubbleEls.length; b++) renderBubble(b, false);
+    for (var b = 0; b < bubbleEls.length; b++) { renderBubble(b, false); place(b); }
+    wake();
+  }
+
+  /* ---------------- Floating ----------------
+   * Bubbles drift up under a very gentle buoyancy, push each other apart with soft
+   * springs, and lose a little speed every frame so they glide rather than bounce.
+   * The loop runs only while something moves: once every bubble is nearly still it
+   * stops scheduling frames until a pop, an undo or a resize wakes it again.
+   */
+  var seaW = 0, seaH = 0, simFrame = 0, simLast = 0, simStill = 0, simUntil = 0;
+  var LIFT = 0.012;      // px per frame^2, upward
+  var SPRING = 0.035;    // push per px of overlap
+  var DAMP = 0.975;      // velocity kept each frame (light damping, so they float)
+  var GAP = 2;
+
+  function place(b) {
+    var g = geo[b];
+    bubbleEls[b].style.transform = 'translate3d(' + (g.x - g.r).toFixed(1) + 'px,' + (g.y - g.r).toFixed(1) + 'px,0)';
+  }
+
+  function wake() {
+    simStill = 0;
+    simUntil = performance.now() + 25000;   // hard stop, whatever happens
+    if (!simFrame) { simLast = 0; simFrame = requestAnimationFrame(simTick); }
+  }
+
+  function simStep() {
+    var live = [], i, j, a, c;
+    for (i = 0; i < geo.length; i++) if (state.bubbles[i].length) live.push(geo[i]);
+    for (i = 0; i < live.length; i++) live[i].vy -= LIFT;
+    for (i = 0; i < live.length; i++) for (j = i + 1; j < live.length; j++) {
+      a = live[i]; c = live[j];
+      var dx = c.x - a.x, dy = c.y - a.y, need = a.r + c.r + GAP;
+      if (Math.abs(dx) >= need || Math.abs(dy) >= need) continue;
+      var d = Math.sqrt(dx * dx + dy * dy) || 0.01;
+      if (d >= need) continue;
+      var f = (need - d) * SPRING, nx = dx / d, ny = dy / d;
+      var ma = a.r * a.r, mc = c.r * c.r, sum = ma + mc;
+      a.vx -= nx * f * mc / sum * 2; a.vy -= ny * f * mc / sum * 2;
+      c.vx += nx * f * ma / sum * 2; c.vy += ny * f * ma / sum * 2;
+    }
+    var fast = 0;
+    for (i = 0; i < live.length; i++) {
+      a = live[i];
+      if (a.y - a.r < 0) a.vy += (a.r - a.y) * SPRING;
+      if (a.y + a.r > seaH) a.vy -= (a.y + a.r - seaH) * SPRING;
+      if (a.x - a.r < 0) a.vx += (a.r - a.x) * SPRING;
+      if (a.x + a.r > seaW) a.vx -= (a.x + a.r - seaW) * SPRING;
+      a.vx *= DAMP; a.vy *= DAMP;
+      a.x += a.vx; a.y += a.vy;
+      fast = Math.max(fast, Math.abs(a.vx) + Math.abs(a.vy));
+    }
+    return fast;
+  }
+
+  function simTick(now) {
+    simFrame = 0;
+    var steps = simLast ? Math.min(3, Math.max(1, Math.round((now - simLast) / 16.7))) : 1;
+    simLast = now;
+    var fast = 0;
+    for (var s = 0; s < steps; s++) fast = simStep();
+    for (var b = 0; b < geo.length; b++) if (state.bubbles[b].length) place(b);
+    simStill = fast < 0.05 ? simStill + steps : 0;
+    if (simStill < 40 && now < simUntil) simFrame = requestAnimationFrame(simTick);
   }
 
   function renderBubble(b, reveal) {
@@ -254,7 +318,7 @@
     var ev = BR.tap(state, b, i);
     ev.forEach(function (e) {
       if (e.e === 'reveal') renderBubble(e.b, true);
-      else if (e.e === 'pop') renderBubble(e.b, false);
+      else if (e.e === 'pop') { renderBubble(e.b, false); wake(); }
     });
     if (ev.every(function (e) { return e.e !== 'reveal' && e.e !== 'pop'; })) {
       var f = fishEl(b, i); if (f) f.remove();
@@ -374,7 +438,8 @@
     state = undoStack.pop();
     ended = false;
     resetView();
-    for (var b = 0; b < bubbleEls.length; b++) renderBubble(b, false);
+    for (var b = 0; b < bubbleEls.length; b++) { renderBubble(b, false); place(b); }
+    wake();
   }
 
   function clearHint() { if (hintEl) { hintEl.classList.remove('hint'); hintEl = null; } }
@@ -435,6 +500,7 @@
     get level() { return level; },
     get state() { return state; },
     get busy() { return running || queue.length > 0; },
+    get floating() { return !!simFrame; },
     fishPoint: function (b, i) {
       var r = fishEl(b, i).getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };

@@ -36,7 +36,8 @@ Original, ad-free takes on the casual puzzle games you see in mobile ads. Every 
 - Bubbles hold stacks of fish layers; only the top layer can be tapped (tap anywhere in a bubble to take the nearest fish). A `+N` badge counts the hidden layers behind it.
 - 2 to 4 bowls are open at once, each wanting 3 fish of one kind. A full bowl leaves and the next one in line arrives (the next four are shown), pulling matching fish out of the tray.
 - Levels are generated from the level number: 18 fish and 3 kinds at level 1, growing to 108 fish and all 10 kinds by level 27. Every level is checked by a built-in solver before it is shown, and the same solver drives Hint.
-- All drawing is DOM + SVG, animated with CSS transitions and the Web Animations API, so nothing runs while the board is idle.
+- Bubbles float: a gentle upward lift, soft springy collisions and light damping let them drift up and settle, and they shift to fill the gap when one pops. The simulation stops itself once everything is nearly still (and always within 25 s), so nothing runs while the board is idle.
+- All drawing is DOM + SVG, animated with CSS transitions and the Web Animations API.
 - `node tests/bubble-reef.test.js 300` checks the first 300 levels plus the rules; `tests/bubble-reef.browser.js` plays levels 1 and 12 by tapping in a headless phone-sized browser and checks undo, hint and losing.
 
 ## Harvest Hustle details
