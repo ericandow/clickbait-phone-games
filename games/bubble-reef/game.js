@@ -198,7 +198,7 @@
     var sea = $('sea'), rect = sea.getBoundingClientRect();
     seaW = rect.width; seaH = Math.max(rect.height, 100);
     geo = packBubbles(seaW, seaH);
-    geo.forEach(function (g) { g.vx = 0; g.vy = 0; });
+    geo.forEach(function (g) { g.vx = 0; g.vy = 0; g.qx = 0; g.qy = 0; g.px = 0; g.py = 0; });
     sea.innerHTML = '';
     bubbleEls = geo.map(function (g, b) {
       var el = document.createElement('div');
@@ -213,20 +213,34 @@
   }
 
   /* ---------------- Floating ----------------
-   * Bubbles drift up under a very gentle buoyancy, push each other apart with soft
-   * springs, and lose a little speed every frame so they glide rather than bounce.
-   * The loop runs only while something moves: once every bubble is nearly still it
-   * stops scheduling frames until a pop, an undo or a resize wakes it again.
+   * Bubbles drift up under a very gentle buoyancy and lean on each other like soft
+   * balloons: touching bubbles may sink into each other a little, a weak spring eases
+   * them apart over many frames (stiffening only if they press in deep), a damper on
+   * the contact soaks up the rebound, and each bubble squashes slightly along the
+   * direction it is being pressed. The loop runs only while something moves: once
+   * every bubble is nearly still it stops scheduling frames until a pop, an undo or
+   * a resize wakes it again.
    */
   var seaW = 0, seaH = 0, simFrame = 0, simLast = 0, simStill = 0, simUntil = 0;
   var LIFT = 0.012;      // px per frame^2, upward
-  var SPRING = 0.035;    // push per px of overlap
+  var SOFT = 0.008;      // gentle push per px of overlap
+  var FIRM = 0.06;       // extra push per px once overlap passes GIVE
+  var GIVE = 0.1;        // overlap (fraction of the smaller radius) allowed before it firms up
+  var CONTACT_DAMP = 0.06; // soaks up closing/opening speed along the contact
+  var MAX_PUSH = 0.25;   // cap on a single contact's push per frame, so nothing snaps
   var DAMP = 0.975;      // velocity kept each frame (light damping, so they float)
-  var GAP = 2;
+  var SQUASH = 0.9;      // squash per unit of overlap / radius
+  var SQUASH_MAX = 0.1;  // never squash more than 10%
+  var SQUASH_EASE = 0.18; // how fast the squash follows the pressure
 
   function place(b) {
-    var g = geo[b];
-    bubbleEls[b].style.transform = 'translate3d(' + (g.x - g.r).toFixed(1) + 'px,' + (g.y - g.r).toFixed(1) + 'px,0)';
+    var g = geo[b], t = 'translate3d(' + (g.x - g.r).toFixed(1) + 'px,' + (g.y - g.r).toFixed(1) + 'px,0)';
+    var amt = Math.sqrt(g.qx * g.qx + g.qy * g.qy);
+    if (amt > 0.004) {
+      var deg = (Math.atan2(g.qy, g.qx) * 90 / Math.PI).toFixed(1);
+      t += ' rotate(' + deg + 'deg) scale(' + (1 - amt).toFixed(3) + ',' + (1 + amt * 0.6).toFixed(3) + ') rotate(' + (-deg) + 'deg)';
+    }
+    bubbleEls[b].style.transform = t;
   }
 
   function wake() {
@@ -235,31 +249,57 @@
     if (!simFrame) { simLast = 0; simFrame = requestAnimationFrame(simTick); }
   }
 
+  // Squash is kept as a "doubled angle" vector so pushes from opposite sides add up
+  // along the same axis instead of cancelling.
+  function press(g, nx, ny, ov) {
+    var c = ov / g.r * SQUASH;
+    g.px += (nx * nx - ny * ny) * c; g.py += 2 * nx * ny * c;
+  }
+
+  function wallPush(a, ov, nx, ny, axis) {
+    if (ov <= 0) return;
+    var f = ov * SOFT * 2 + Math.max(0, ov - GIVE * a.r) * FIRM;
+    var vn = axis === 'x' ? a.vx * nx : a.vy * ny;   // speed into the wall is negative
+    if (vn < 0) f -= vn * CONTACT_DAMP * 2;
+    f = Math.min(f, MAX_PUSH);
+    a.vx += nx * f; a.vy += ny * f;
+    press(a, nx, ny, ov);
+  }
+
   function simStep() {
     var live = [], i, j, a, c;
     for (i = 0; i < geo.length; i++) if (state.bubbles[i].length) live.push(geo[i]);
-    for (i = 0; i < live.length; i++) live[i].vy -= LIFT;
+    for (i = 0; i < live.length; i++) { live[i].vy -= LIFT; live[i].px = 0; live[i].py = 0; }
     for (i = 0; i < live.length; i++) for (j = i + 1; j < live.length; j++) {
       a = live[i]; c = live[j];
-      var dx = c.x - a.x, dy = c.y - a.y, need = a.r + c.r + GAP;
+      var dx = c.x - a.x, dy = c.y - a.y, need = a.r + c.r;
       if (Math.abs(dx) >= need || Math.abs(dy) >= need) continue;
       var d = Math.sqrt(dx * dx + dy * dy) || 0.01;
       if (d >= need) continue;
-      var f = (need - d) * SPRING, nx = dx / d, ny = dy / d;
+      var ov = need - d, nx = dx / d, ny = dy / d;
+      var f = ov * SOFT + Math.max(0, ov - GIVE * Math.min(a.r, c.r)) * FIRM;
+      var vn = (c.vx - a.vx) * nx + (c.vy - a.vy) * ny;   // negative while closing
+      f -= vn * CONTACT_DAMP;
+      f = Math.max(-MAX_PUSH * 0.3, Math.min(MAX_PUSH, f));
       var ma = a.r * a.r, mc = c.r * c.r, sum = ma + mc;
       a.vx -= nx * f * mc / sum * 2; a.vy -= ny * f * mc / sum * 2;
       c.vx += nx * f * ma / sum * 2; c.vy += ny * f * ma / sum * 2;
+      press(a, nx, ny, ov * mc / sum); press(c, nx, ny, ov * ma / sum);
     }
     var fast = 0;
     for (i = 0; i < live.length; i++) {
       a = live[i];
-      if (a.y - a.r < 0) a.vy += (a.r - a.y) * SPRING;
-      if (a.y + a.r > seaH) a.vy -= (a.y + a.r - seaH) * SPRING;
-      if (a.x - a.r < 0) a.vx += (a.r - a.x) * SPRING;
-      if (a.x + a.r > seaW) a.vx -= (a.x + a.r - seaW) * SPRING;
+      wallPush(a, a.r - a.y, 0, 1, 'y');
+      wallPush(a, a.y + a.r - seaH, 0, -1, 'y');
+      wallPush(a, a.r - a.x, 1, 0, 'x');
+      wallPush(a, a.x + a.r - seaW, -1, 0, 'x');
       a.vx *= DAMP; a.vy *= DAMP;
       a.x += a.vx; a.y += a.vy;
-      fast = Math.max(fast, Math.abs(a.vx) + Math.abs(a.vy));
+      // ease the squash toward the current pressure, capped
+      var pl = Math.sqrt(a.px * a.px + a.py * a.py), k = pl > SQUASH_MAX ? SQUASH_MAX / pl : 1;
+      var ox = a.qx, oy = a.qy;
+      a.qx += (a.px * k - a.qx) * SQUASH_EASE; a.qy += (a.py * k - a.qy) * SQUASH_EASE;
+      fast = Math.max(fast, Math.abs(a.vx) + Math.abs(a.vy) + 40 * (Math.abs(a.qx - ox) + Math.abs(a.qy - oy)));
     }
     return fast;
   }
