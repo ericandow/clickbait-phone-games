@@ -13,6 +13,7 @@
   };
 
   var SEATS_BY_LENGTH = { 2: 4, 3: 6 };
+  var ZONE = 5; // people standing in the loading zone; any of them can board
 
   // Small, fast, seeded RNG so every level number always builds the same puzzle.
   function mulberry32(seed) {
@@ -76,8 +77,11 @@
       w: w,
       h: h,
       colors: n <= 5 ? 5 : n <= 11 ? 6 : 7,
-      bays: n >= 15 ? 5 : 4,
-      open: n <= 3 ? 2 : null,                 // how many cars the passenger line mixes at once (default bays - 1)
+      bays: n <= 4 ? 3 : n >= 15 ? 5 : 4,
+      maxRandomWin: n <= 2 ? 0.4 : n <= 6 ? 0.25 : n <= 12 ? 0.12 : 0.06,
+      zone: ZONE,
+      open: n <= 2 ? 3 : n <= 5 ? 4 : n <= 14 ? 4 : 5, // how many cars' passengers are mixed together in the line
+      mix: Math.min(0.35 + n * 0.03, 0.8),     // how often a passenger is swapped a few places back
       fill: Math.min(0.78 + n * 0.01, 0.92),   // chance to start a car at each free spot in a row
       perp: n <= 2 ? 0.12 : 0.18,              // chance that a spot gets a cross-wise blocker instead
       bands: n >= 8 ? 2 : 1,                   // later lots split into two zones with different row directions
@@ -189,9 +193,9 @@
     return order;
   }
 
-  // Build the passenger queue by playing the intended order with (bays - 1) cars open at once.
-  // Each passenger goes to the earliest-arrived open car of their colour, the same rule the game uses,
-  // so following `solution` with one spare bay always works.
+  // Build the passenger queue by playing the intended order with `openLimit` cars open at once.
+  // Each passenger goes to the earliest-tapped open car of their colour, the same rule the game uses.
+  // generateLevel then stirs the line a little and checks the intended order still wins.
   function buildQueue(rng, cars, order, bays, openLimit) {
     var open = [];
     var next = 0;
@@ -224,6 +228,7 @@
   function generateLevel(n) {
     var p = levelParams(n);
     var rng = mulberry32(n * 7919 + 104729);
+    var best = null, candidates = 0;
     for (var tries = 0; tries < 200; tries++) {
       var cars = tryLayout(rng, p);
       if (cars.length < p.minCars) continue;
@@ -238,11 +243,47 @@
       var level = { n: n, w: p.w, h: p.h, bays: p.bays, cars: cars };
       var order = randomExitOrder(rng, level, cars);
       if (!order) continue;
-      level.queue = buildQueue(rng, cars, order, p.bays, p.open);
+      level.zone = p.zone;
       level.solution = order;
-      return level;
+      // Passengers can wait in the loading zone, so the line can be out of order by a few places.
+      // Stir it, and keep the result only if the intended order still wins.
+      for (var stir = 0; stir < 20; stir++) {
+        var q = buildQueue(rng, cars, order, p.bays, p.open);
+        for (var i = 0; i < q.length; i++) {
+          if (rng() < p.mix) {
+            var j = Math.min(q.length - 1, i + 1 + randInt(rng, p.zone));
+            var t = q[i]; q[i] = q[j]; q[j] = t;
+          }
+        }
+        level.queue = q;
+        if (playThrough(level, order).won) break;
+        level.queue = null;
+      }
+      if (!level.queue) continue;
+      // Too easy if random tapping wins often: keep looking, but remember the hardest so far.
+      var rate = randomWinRate(level, rng, 60);
+      if (!best || rate < best.rate) best = { level: level, rate: rate };
+      if (rate <= p.maxRandomWin || ++candidates >= 15) return best.level;
     }
+    if (best) return best.level;
     throw new Error('Could not generate level ' + n);
+  }
+
+  // Share of games won by tapping random drivable cars whenever a bay is free. A rough difficulty gauge.
+  function randomWinRate(level, rng, trials) {
+    var wins = 0;
+    for (var t = 0; t < trials; t++) {
+      var s = newState(level);
+      while (!isWon(s) && !isLost(s)) {
+        var occ = buildOccupancy(level.w, level.h, s.cars);
+        var free = s.cars.filter(function (c) { return !c.gone && blockerOf(level, s.cars, c, occ) === null; });
+        if (!free.length || s.bays.indexOf(null) === -1) break;
+        tapCar(s, free[randInt(rng, free.length)].id);
+        settle(s);
+      }
+      if (isWon(s)) wins++;
+    }
+    return wins / trials;
   }
 
   /* ---------- Game state (logic only; the page animates on top of it) ---------- */
@@ -288,9 +329,10 @@
   }
 
   // Board the front passenger if possible. Among parked cars of the right colour, the one tapped first fills first. Returns { bay, color, full } or null.
-  function boardOne(s) {
-    if (!s.queue.length) return null;
-    var color = s.queue[0];
+  function zoneSize(s) { return Math.min(s.level.zone || 1, s.queue.length); }
+
+  // The bay that a passenger of this colour would board, or -1.
+  function bayFor(s, color) {
     var best = -1;
     for (var i = 0; i < s.bays.length; i++) {
       var b = s.bays[i];
@@ -298,12 +340,29 @@
         if (best === -1 || b.seq < s.bays[best].seq) best = i;
       }
     }
-    if (best === -1) return null;
-    s.queue.shift();
-    s.boarded++;
-    var bb = s.bays[best];
-    bb.left--;
-    return { bay: best, color: color, full: bb.left === 0, carId: bb.carId };
+    return best;
+  }
+
+  // Board one passenger from the loading zone (the first `level.zone` people in line), if anyone fits.
+  // The person who has waited longest goes first. Returns { bay, color, full, carId, index } or null.
+  function boardOne(s) {
+    var z = zoneSize(s);
+    for (var k = 0; k < z; k++) {
+      var color = s.queue[k];
+      var best = bayFor(s, color);
+      if (best === -1) continue;
+      s.queue.splice(k, 1);
+      s.boarded++;
+      var bb = s.bays[best];
+      bb.left--;
+      return { bay: best, color: color, full: bb.left === 0, carId: bb.carId, index: k };
+    }
+    return null;
+  }
+
+  function canBoard(s) {
+    for (var k = 0; k < zoneSize(s); k++) if (bayFor(s, s.queue[k]) !== -1) return true;
+    return false;
   }
 
   function departFull(s) {
@@ -316,15 +375,14 @@
 
   function isWon(s) { return s.queue.length === 0; }
 
-  // Lost when every bay holds a parked car and none of them fits the front passenger.
+  // Lost when every bay holds a parked car and none of them fits anyone in the loading zone.
   function isLost(s) {
     if (!s.queue.length) return false;
     for (var i = 0; i < s.bays.length; i++) {
       var b = s.bays[i];
       if (!b || !b.arrived || b.left === 0) return false;
-      if (b.color === s.queue[0]) return false;
     }
-    return true;
+    return !canBoard(s);
   }
 
   // Run everything that happens without player input until things settle.
@@ -361,6 +419,8 @@
     tapCar: tapCar,
     arrive: arrive,
     boardOne: boardOne,
+    canBoard: canBoard,
+    ZONE: ZONE,
     departFull: departFull,
     isWon: isWon,
     isLost: isLost,

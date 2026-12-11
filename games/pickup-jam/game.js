@@ -57,10 +57,15 @@
     o.bayX = [];
     var bw = (level.bays - 1) * o.bayGap;
     for (var i = 0; i < level.bays; i++) o.bayX.push(W / 2 - bw / 2 + i * o.bayGap);
-    // Two staggered lines flow left to right; the boarding zone at the right end holds the front person.
-    o.zoneHalf = 0.4 * c;
-    o.zx = W - o.zoneHalf - 0.15 * c;
+    // Two staggered lines flow left to right into the loading zone at the right end, which has ZONE spots.
     o.pStep = 0.32 * c; // horizontal gap between consecutive people (alternating rows)
+    o.zoneRight = W - 0.12 * c;
+    o.zoneLeft = o.zoneRight - (0.56 * c + (PJ.ZONE - 1) * 0.36 * c);
+    o.zoneSlots = [];
+    for (var z = 0; z < PJ.ZONE; z++) {
+      o.zoneSlots.push({ x: o.zoneRight - 0.28 * c - z * 0.36 * c, y: z % 2 ? o.qy2 : o.qy1 });
+    }
+    o.lineStart = o.zoneLeft - 0.3 * c;
     L = o;
   }
 
@@ -161,21 +166,34 @@
       var car = state.cars[b.carId];
       view.cars[car.id] = { x: L.bayX[i], y: L.bayCY, angle: -Math.PI / 2, scale: bayScale(car), path: null, mode: 'bay', bay: i, shown: car.seats - b.left };
     });
-    // Passengers alternate lines by their original place in the line, so nobody ever changes lines.
-    var offset = level.queue.length - state.queue.length;
+    // Passengers alternate rows by their place in the line, so nobody waiting ever changes rows.
+    // After an undo the zone may hold people from either row; that's fine, rows only matter in the line.
     state.queue.forEach(function (col, i) {
-      view.queue.push({ id: nextPassengerId++, color: col, x: 0, y: (offset + i) % 2 ? L.qy2 : L.qy1 });
+      view.queue.push({ id: nextPassengerId++, color: col, row: i % 2, x: 0, y: 0, slot: -1 });
     });
-    queueTargets().forEach(function (x, i) { view.queue[i].x = x; });
+    queueTargets().forEach(function (t, i) { view.queue[i].x = t.x; view.queue[i].y = t.y; });
   }
 
   function bayScale(car) { return Math.min(1, (L.bayH * 0.92) / (car.len * L.c * 0.9)); }
 
-  // Target x for every passenger: the front one stands in the zone at the right, the rest line up to its left.
-  // Each person keeps their row, so the line only ever moves rightward.
+  // Where everyone should stand. The first ZONE people have spots in the loading zone (handed out as
+  // spots free up, same row first); everyone else waits in the staggered line to the left, keeping their row,
+  // so the line only ever moves rightward.
   function queueTargets() {
+    var used = {};
+    view.queue.forEach(function (p, i) { if (i < PJ.ZONE && p.slot >= 0) used[p.slot] = true; else if (i >= PJ.ZONE) p.slot = -1; });
     return view.queue.map(function (p, i) {
-      return i === 0 ? L.zx : L.zx - L.zoneHalf - 0.1 * L.c - (i - 0.5) * L.pStep;
+      if (i < PJ.ZONE) {
+        if (p.slot < 0) {
+          var pick = -1;
+          for (var z = 0; z < PJ.ZONE; z++) if (!used[z] && (pick < 0 || (z % 2 === p.row && pick % 2 !== p.row))) pick = z;
+          p.slot = pick;
+          used[pick] = true;
+        }
+        return L.zoneSlots[p.slot];
+      }
+      var j = i - PJ.ZONE;
+      return { x: L.lineStart - j * L.pStep, y: p.row ? L.qy2 : L.qy1 };
     });
   }
 
@@ -296,7 +314,7 @@
       var r = PJ.boardOne(state);
       if (r) {
         boardTimer = 0.09;
-        var p = view.queue.shift();
+        var p = view.queue.splice(r.index, 1)[0];
         var cvv = view.cars[r.carId];
         flights.push({ color: p.color, x0: p.x, y0: p.y, carId: r.carId, x1: cvv.x, y1: cvv.y, t: 0 });
         if (r.full) pendingDepart.push({ carId: r.carId, at: now + 330 });
@@ -305,13 +323,13 @@
         boardTimer = 0.05;
       }
     }
-    // Queue shuffles forward.
-    // Lines shuffle forward horizontally only.
+    // The line shuffles forward (rightward only); people stepping into the zone walk to their spot.
     var targets = queueTargets();
     var stepMax = L.c * 9 * dt;
     view.queue.forEach(function (p, i) {
-      var d = targets[i] - p.x;
-      p.x += Math.abs(d) <= stepMax ? d : Math.sign(d) * stepMax;
+      var dx = targets[i].x - p.x, dy = targets[i].y - p.y, d = Math.hypot(dx, dy);
+      if (d <= stepMax) { p.x = targets[i].x; p.y = targets[i].y; }
+      else { p.x += dx / d * stepMax; p.y += dy / d * stepMax; }
     });
     // End of level.
     if (!overlayShown && !busy() && !view.leaving.length) {
@@ -334,11 +352,15 @@
     // Curb / waiting area.
     ctx.fillStyle = '#e9dfc8';
     ctx.fillRect(0, L.qy1 - 0.5 * c, L.W, L.qy2 - L.qy1 + c);
-    var zh = L.qy2 - L.qy1 + 0.9 * c;
-    roundRect(L.zx - L.zoneHalf, L.qy - zh / 2, L.zoneHalf * 2, zh, 0.18 * c, '#ffd84a');
+    var zh = L.qy2 - L.qy1 + 0.9 * c, zw = L.zoneRight - L.zoneLeft;
+    roundRect(L.zoneLeft, L.qy - zh / 2, zw, zh, 0.18 * c, '#ffd84a');
     ctx.strokeStyle = '#b48a00'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
-    rr(L.zx - L.zoneHalf, L.qy - zh / 2, L.zoneHalf * 2, zh, 0.18 * c); ctx.stroke();
+    rr(L.zoneLeft, L.qy - zh / 2, zw, zh, 0.18 * c); ctx.stroke();
     ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(180,138,0,0.35)';
+    L.zoneSlots.forEach(function (sl) {
+      ctx.beginPath(); ctx.ellipse(sl.x, sl.y + 0.3 * c, 0.15 * c, 0.06 * c, 0, 0, Math.PI * 2); ctx.fill();
+    });
     // Departure lane.
     ctx.fillStyle = '#3d4250';
     ctx.fillRect(0, L.laneY - 0.42 * c, L.W, 0.84 * c);
@@ -375,7 +397,7 @@
     for (var q = view.queue.length - 1; q >= 0; q--) {
       var p = view.queue[q];
       if (p.x < -c || p.x > L.W + c) continue;
-      drawPerson(p.x, p.y, p.color, q === 0 ? 1.12 : 1);
+      drawPerson(p.x, p.y, p.color, q < PJ.ZONE ? 1.08 : 1);
     }
 
     flights.forEach(function (f) {
@@ -546,13 +568,13 @@
   function lose() {
     var opts = [{ label: 'Try again', primary: true, action: function () { startLevel(levelNum); } }];
     if (undosLeft && undoStack.length) opts.unshift({ label: 'Undo', action: function () { hideOverlay(); undo(); } });
-    showOverlay('Curb is jammed', 'Every loading bay is taken and nobody at the front of the line fits.', opts);
+    showOverlay('Curb is jammed', 'Every loading bay is taken and nobody in the yellow pickup zone fits.', opts);
   }
   function help() {
     showOverlay('How to play',
       '<p>Tap a car to drive it out of the lot. It can only go <b>straight ahead</b>, the way its windshield faces, and only if nothing is in the way.</p>' +
-      '<p>Cars wait in the loading bays. The person at the <b>front of the line</b> hops into a waiting car of their colour. Full cars drive off and free the bay.</p>' +
-      '<p>If every bay is taken and the front person has no ride, the curb is jammed. Plan which cars to pull out, and when.</p>',
+      '<p>Cars wait in the loading bays. Anyone standing in the yellow <b>pickup zone</b> (up to 5 people) hops into a waiting car of their colour. Full cars drive off and free the bay.</p>' +
+      '<p>If every bay is taken and nobody in the zone has a ride, the curb is jammed. Plan which cars to pull out, and when.</p>',
       [{ label: 'Play', primary: true, action: function () { save.seenHelp = true; writeSave(); hideOverlay(); } }]);
   }
 
@@ -594,9 +616,11 @@
     if (now - view.flashBays < 500 || (view.flashCar && now - view.flashCar.t < 600)) return true;
     for (var id in view.shake) if (now - view.shake[id] < 350) return true;
     var targets = queueTargets();
-    for (var i = 0; i < view.queue.length; i++) if (Math.abs(targets[i] - view.queue[i].x) > 0.01) return true;
-    // Someone at the front can board a car already waiting in a bay.
-    return !!state.queue.length && state.bays.some(function (b) { return b && b.arrived && b.left > 0 && b.color === state.queue[0]; });
+    for (var i = 0; i < view.queue.length; i++) {
+      if (Math.abs(targets[i].x - view.queue[i].x) > 0.01 || Math.abs(targets[i].y - view.queue[i].y) > 0.01) return true;
+    }
+    // Someone in the loading zone can board a car already waiting in a bay.
+    return PJ.canBoard(state);
   }
   function frame(now) {
     frameQueued = false;

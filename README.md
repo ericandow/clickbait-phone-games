@@ -6,7 +6,7 @@ Original, ad-free takes on the casual puzzle games you see in mobile ads. Every 
 
 | Game | Folder | What it is |
 | --- | --- | --- |
-| Pickup Jam | `games/pickup-jam/` | Tap cars to drive them out of a jammed parking lot to a few loading bays, where colour-matched passengers board. Full cars leave; fill every bay with the wrong colours and the curb jams. |
+| Pickup Jam | `games/pickup-jam/` | Tap cars to drive them out of a jammed parking lot to a few loading bays, where anyone in the 5-person pickup zone can board a car of their colour. Full cars leave; fill every bay with the wrong colours and the curb jams. |
 | Sand Jars | `games/sand-jars/` | Pour layers of coloured sand between jars. A jar seals itself when its 4 layers match; seal them all to win. |
 | Bubble Reef | `games/bubble-reef/` | Tap fish out of floating bubbles. Each fish swims to a bowl that wants its kind (3 per bowl) or waits in a 5-slot tray; fill the tray and you lose. |
 | Harvest Hustle (prototype) | `games/harvest-hustle/` | Walk through crops to harvest them, sell them at your farm stand, spend the cash on upgrades and farmhands until the farm runs itself. |
@@ -19,7 +19,7 @@ Original, ad-free takes on the casual puzzle games you see in mobile ads. Every 
 ## Pickup Jam details
 
 - Levels are generated from the level number with a seeded random generator, so level 7 is always the same puzzle. They start at 5x5 with 5 colours and grow to 8x9 with 7. Cars are laid out in parallel rows that mostly face the same way, with some cross-wise blockers; from level 8 the lot is split into two zones with different row directions.
-- Every level is built backwards from a known solution: a valid exit order for the cars, and a passenger line that works with one bay to spare. `node tests/pickup-jam.test.js 300` checks the first 300 levels.
+- Every level is built from a known solution: a valid exit order for the cars, and a passenger line that mixes several cars' passengers and is then stirred a few places (the 5-person pickup zone absorbs that). The generator replays the solution to confirm it wins, and rejects layouts that random tapping beats too often, so it keeps the hardest of several candidates. Lots start with 3 loading bays, then 4, then 5. `node tests/pickup-jam.test.js 300` checks the first 300 levels.
 - `tests/pickup-jam.browser.js` plays a few levels by tapping in a headless phone-sized browser (needs Playwright).
 - Each colour also has a symbol (circle, square, triangle…) for colour-blind play. 3 undos per level; progress is saved in the browser.
 

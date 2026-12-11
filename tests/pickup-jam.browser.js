@@ -25,7 +25,11 @@ const shots = process.argv[3] || '.';
     let i = 0;
     for (const id of sol) {
       for (let k = 0; k < 300; k++) {
-        const free = await page.evaluate(() => window.__pickupJam.state.bays.some((b) => !b));
+        // Wait until the curb has settled (cars parked, nobody left who can board) and a bay is free.
+        const free = await page.evaluate(() => {
+          const s = window.__pickupJam.state;
+          return s.bays.some((b) => !b) && s.bays.every((b) => !b || b.arrived) && !window.PJ.canBoard(s);
+        });
         if (free) break;
         await page.waitForTimeout(50);
       }
