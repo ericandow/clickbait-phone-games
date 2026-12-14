@@ -15,11 +15,15 @@
 
   var save = loadSave();
   var levelNum = save.current || 1;
-  var level, jars, L, selected, undoStack, moves, anim, hint, overlayShown, sealFx, shake, won;
+  var level, jars, L, selected, undoStack, moves, anim, hint, overlayShown, sealFx, shake, won, solved;
 
   function loadSave() {
-    try { return JSON.parse(localStorage.getItem(STORE_KEY)) || { current: 1, best: 0, stars: {} }; }
-    catch (e) { return { current: 1, best: 0, stars: {} }; }
+    var s;
+    try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { /* corrupt save */ }
+    s = s || { current: 1, best: 0, stars: {} };
+    s.stars = s.stars || {};
+    s.done = s.done || {};          // level -> { moves, par, stars, jars }: the finished board, kept until reset
+    return s;
   }
   function writeSave() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(save)); } catch (e) { /* private mode */ }
@@ -66,18 +70,56 @@
     save.current = n;
     writeSave();
     level = SJ.generateLevel(n);
-    jars = SJ.cloneJars(level.jars);
+    solved = completedRecord(n);
+    jars = solved ? SJ.cloneJars(solved.jars) : SJ.cloneJars(level.jars);
     selected = -1;
     undoStack = [];
-    moves = 0;
+    moves = solved ? solved.moves || 0 : 0;
     anim = null;
     hint = null;
-    won = false;
+    won = !!solved;                 // a finished level stays finished until the player resets it
     sealFx = {};
     shake = {};
     hideOverlay();
     layout();
     updateHud();
+  }
+
+  // The saved finished board for level n, or null if it hasn't been solved (or was reset).
+  function completedRecord(n) {
+    var d = save.done[n];
+    if (d && d.jars && d.jars.length === level.jars.length && SJ.isWon(d.jars)) return d;
+    if (save.stars[n] && !d) {
+      // Solved before boards were saved: rebuild a sealed board from the level's sand.
+      return { jars: sealedBoard(level.jars), stars: save.stars[n], moves: null, par: level.par };
+    }
+    return null;
+  }
+
+  function sealedBoard(start) {
+    var count = {}, out = [];
+    start.forEach(function (j) { j.forEach(function (c) { count[c] = (count[c] || 0) + 1; }); });
+    Object.keys(count).forEach(function (c) {
+      for (var k = 0; k < count[c] / CAP; k++) { var jar = []; for (var m = 0; m < CAP; m++) jar.push(+c); out.push(jar); }
+    });
+    while (out.length < start.length) out.push([]);
+    return out;
+  }
+
+  function resetLevel() {
+    delete save.done[levelNum];
+    delete save.stars[levelNum];   // else the pre-save fallback would rebuild a solved board
+    writeSave();
+    startLevel(levelNum);
+  }
+
+  function confirmReset() {
+    if (!solved) { startLevel(levelNum); return; }
+    showOverlay('Reset level ' + levelNum + '?',
+      '<p>This clears your finished board and score so you can play it again from the start.</p>', [
+        { label: 'Cancel', action: hideOverlay },
+        { label: 'Reset', primary: true, action: resetLevel }
+      ]);
   }
 
   function jarAt(x, y) {
@@ -372,10 +414,22 @@
 
   /* ---------------- HUD and overlays ---------------- */
 
+  function starHtml(n) { return '<span class="mini-stars">' + '★★★'.slice(0, n) + '<span>' + '★★★'.slice(n) + '</span></span>'; }
+
   function updateHud() {
     $('level').textContent = 'Level ' + levelNum;
-    $('left').textContent = 'Moves ' + moves + ' · Par ' + level.par;
-    $('undo').disabled = !undoStack.length;
+    var left = $('left');
+    if (solved) {
+      left.className = 'stat solved';
+      left.innerHTML = '✓' + starHtml(solved.stars) +
+        (solved.moves != null ? ' <b>' + solved.moves + '</b> moves · par ' + (solved.par || level.par) : '');
+    } else {
+      left.className = 'stat';
+      left.textContent = 'Moves ' + moves + ' · Par ' + level.par;
+    }
+    $('restart').textContent = solved ? 'Reset' : 'Restart';
+    $('hint').disabled = !!solved;
+    $('undo').disabled = !undoStack.length || !!solved;
     $('prev').disabled = levelNum <= 1;
     $('next').disabled = levelNum > (save.best || 0);
   }
@@ -388,12 +442,15 @@
     save.best = Math.max(save.best || 0, levelNum);
     save.stars = save.stars || {};
     save.stars[levelNum] = Math.max(save.stars[levelNum] || 0, stars);
+    solved = save.done[levelNum] = { moves: moves, par: level.par, stars: stars, jars: SJ.cloneJars(jars) };
     writeSave();
+    updateHud();
     buzz([20, 40, 20]);
     showOverlay('All jars sealed!',
       '<p class="stars">' + '★★★'.slice(0, stars) + '<span>' + '★★★'.slice(stars) + '</span></p>' +
       '<p>Level ' + levelNum + ' done in ' + moves + ' moves (par ' + level.par + ').</p>', [
-        { label: 'Replay', action: function () { startLevel(levelNum); } },
+        { label: 'Replay', action: resetLevel },
+        { label: 'Stay', action: hideOverlay },
         { label: 'Next level', primary: true, action: function () { startLevel(levelNum + 1); } }
       ]);
   }
@@ -425,7 +482,7 @@
 
   $('undo').addEventListener('click', undo);
   $('hint').addEventListener('click', showHint);
-  $('restart').addEventListener('click', function () { startLevel(levelNum); });
+  $('restart').addEventListener('click', confirmReset);
   $('prev').addEventListener('click', function () { if (levelNum > 1) startLevel(levelNum - 1); });
   $('next').addEventListener('click', function () { if (levelNum <= (save.best || 0)) startLevel(levelNum + 1); });
   $('help').addEventListener('click', help);
@@ -464,6 +521,7 @@
     get jars() { return jars; },
     get level() { return level; },
     get moves() { return moves; },
+    get solved() { return solved; },
     get busy() { return !!anim; },
     jarPoint: function (i) {
       var rect = canvas.getBoundingClientRect(), p = L.pos[i];
