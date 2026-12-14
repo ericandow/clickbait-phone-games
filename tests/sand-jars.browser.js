@@ -45,6 +45,34 @@ const shots = process.argv[3] || '.';
     if (title !== 'All jars sealed!' || moves !== sol.length) failed++;
     await page.screenshot({ path: shots + `/l${n}-end.png` });
   }
+  // Finished levels stay finished after a reload, until the player resets them.
+  await page.reload();
+  await page.waitForTimeout(400);
+  await page.evaluate(() => window.__sandJars.start(1));
+  await page.waitForTimeout(300);
+  const kept = await page.evaluate(() => {
+    const s = window.__sandJars.solved;
+    return { solved: !!s, stars: s && s.stars, moves: s && s.moves, hud: document.getElementById('left').textContent,
+      allSealed: window.__sandJars.jars.every((j) => !j.length || (j.length === 4 && j.every((c) => c === j[0]))) };
+  });
+  console.log('level 1 after reload:', JSON.stringify(kept));
+  if (!kept.solved || !kept.allSealed || !/✓/.test(kept.hud) || !kept.stars) failed++;
+  await page.screenshot({ path: shots + '/l1-solved-after-reload.png' });
+  await page.click('#restart');
+  await page.waitForTimeout(150);
+  const askTitle = await page.textContent('#ov-title');
+  await page.click('#ov-buttons button.primary');
+  await page.waitForTimeout(200);
+  const reset = await page.evaluate(() => ({ solved: !!window.__sandJars.solved, moves: window.__sandJars.moves,
+    hud: document.getElementById('left').textContent }));
+  console.log('reset asks:', askTitle, '-> after reset:', JSON.stringify(reset));
+  if (reset.solved || reset.moves !== 0 || !/Moves 0/.test(reset.hud)) failed++;
+  await page.reload();
+  await page.waitForTimeout(400);
+  const stillReset = await page.evaluate(() => { window.__sandJars.start(1); return !!window.__sandJars.solved; });
+  console.log('reset survives reload:', !stillReset);
+  if (stillReset) failed++;
+
   // Undo and hint.
   await page.evaluate(() => window.__sandJars.start(5));
   await page.waitForTimeout(200);
