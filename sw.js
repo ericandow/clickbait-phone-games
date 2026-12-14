@@ -18,6 +18,9 @@ const FILES = [
   './games/bubble-reef/index.html',
   './games/bubble-reef/logic.js',
   './games/bubble-reef/game.js',
+  './games/arrow-exit/index.html',
+  './games/arrow-exit/logic.js',
+  './games/arrow-exit/game.js',
   './games/pixel-sift/index.html',
   './games/pixel-sift/logic.js',
   './games/pixel-sift/game.js'

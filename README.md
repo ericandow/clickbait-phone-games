@@ -9,6 +9,7 @@ Original, ad-free takes on the casual puzzle games you see in mobile ads. Every 
 | Pickup Jam | `games/pickup-jam/` | Tap cars to drive them out of a jammed parking lot to a few loading bays, where anyone in the 5-person pickup zone can board a car of their colour. Full cars leave; fill every bay with the wrong colours and the curb jams. |
 | Sand Jars | `games/sand-jars/` | Pour layers of coloured sand between jars. A jar seals itself when its 4 layers match; seal them all to win. |
 | Bubble Reef | `games/bubble-reef/` | Tap fish out of floating bubbles. Each fish swims to a bowl that wants its kind (3 per bowl) or waits in a 5-slot tray; fill the tray and you lose. |
+| Arrow Exit | `games/arrow-exit/` | Tap winding arrows to send them off the board head first. An arrow only gets out if its line to the edge is clear, so the order matters; bumping costs a heart. |
 | Pixel Sift | `games/pixel-sift/` | A pixel picture made of falling sand sits above a sliding-block board. Drag a block into the board's top row and it drinks sand of its colour from the picture above; full blocks disappear. Clear the picture to win. |
 | Harvest Hustle (prototype) | `games/harvest-hustle/` | Walk through crops to harvest them, sell them at your farm stand, spend the cash on upgrades and farmhands until the farm runs itself. |
 
@@ -40,6 +41,12 @@ Original, ad-free takes on the casual puzzle games you see in mobile ads. Every 
 - Bubbles float: a gentle upward lift, soft springy collisions and light damping let them drift up and settle, and they shift to fill the gap when one pops. The simulation stops itself once everything is nearly still (and always within 25 s), so nothing runs while the board is idle.
 - All drawing is DOM + SVG, animated with CSS transitions and the Web Animations API.
 - `node tests/bubble-reef.test.js 300` checks the first 300 levels plus the rules; `tests/bubble-reef.browser.js` plays levels 1 and 12 by tapping in a headless phone-sized browser and checks undo, hint and losing.
+
+## Arrow Exit details
+
+- Each arrow is a chain of grid cells that bends only at right angles. Tapping it sends it the way its head points, with the body following its own path, but only if every cell between the head and the edge is empty. Tapping a blocked arrow bumps it into the blocker and costs one of 3 hearts; hearts left at the end are the level's stars.
+- Levels are generated from the level number: 5x7 at level 1, growing to 12x17. Arrows are placed one at a time and each new arrow's line to the edge must be clear of the arrows already placed, so releasing them in reverse order always works. The generator keeps the fullest board with the longest chain of dependencies out of 30 candidates.
+- `node tests/arrow-exit.test.js 300` checks the first 300 levels plus the rules; `tests/arrow-exit.browser.js` clears levels 1 and 12 by tapping in a headless phone-sized browser and checks bumps and losing.
 
 ## Harvest Hustle details
 
