@@ -10,7 +10,7 @@
   'use strict';
 
   var K = 8;                 // picture columns per board column
-  var REACH = 6;             // rows a block can reach up into the picture
+  var REACH = 3;             // rows a block can reach up into the picture
 
   function mulberry32(seed) {
     var a = seed >>> 0;
@@ -543,7 +543,7 @@
     var level = { n: n, BW: p.BW, BH: p.BH, IW: IW, IH: IH, palette: pic.palette, grid: grid,
       blocks: s.blocks.map(function (b, i) { return { id: i, color: b.color, cells: b.cells, x: b.x, y: b.y, cap: b.cap }; }) };
     var sol = solve(newState(level));
-    if (!sol || sol.length > 20 + 7 * level.blocks.length + attempt * 3) return null;
+    if (!sol || sol.length > 30 + 9 * level.blocks.length + attempt * 4) return null;
     var check = playThrough(level, sol);
     if (!check.won) return null;
     level.solution = sol;
@@ -554,7 +554,7 @@
   var cache = {};
   function generateLevel(n) {
     if (cache[n]) return cache[n];
-    for (var attempt = 0; attempt < 60; attempt++) {
+    for (var attempt = 0; attempt < 120; attempt++) {
       var lvl = tryLevel(n, attempt);
       if (lvl) { cache[n] = lvl; return lvl; }
     }

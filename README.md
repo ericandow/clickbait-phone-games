@@ -67,7 +67,7 @@ Original, ad-free takes on the casual puzzle games you see in mobile ads. Every 
 ## Pixel Sift details
 
 - The picture is a grid of sand grains, 8 grains wide per board column. Grains fall straight down, or slide diagonally like real sand, whenever there is room below.
-- A block with any cell in the board's top row takes grains of its own colour from the bottom of the 8 picture columns above each of those cells (reaching up to 6 grains past stray specks of other colours). Each block holds exactly its share of its colour, and shows how full it is; at 100% it disappears.
+- A block with any cell in the board's top row takes grains of its own colour from the bottom of the 8 picture columns above each of those cells (only from the bottom 3 rows of the picture). Each block holds exactly its share of its colour, and shows how full it is; at 100% it disappears.
 - Blocks slide one cell at a time under your finger and stop at other blocks. Each drag is one move.
 - Levels are generated from the level number: one of 8 original scenes (hills, sailboat, mushroom, flower, house, apple tree, desert, snowy night) with seeded variations, on a 5x4 board at level 1 growing to 7x7. A built-in greedy solver plays every level before it is shown, so each is solvable; its move count is par (3 stars at or under par). The same solver drives Hint.
 - `node tests/pixel-sift.test.js 100` checks the first 100 levels plus a few rule checks; `tests/pixel-sift.browser.js` drags blocks through levels 1 and 12 in a headless phone-sized browser.
